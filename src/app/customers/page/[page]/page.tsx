@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, MoreHorizontal, Download, Eye, Trash2, Edit2, Users } from 'lucide-react';
 import PageLoader from '@/components/common/PageLoader';
 import { getCustomers, deleteCustomer } from '@/lib/actions';
@@ -13,8 +14,11 @@ import ConfirmModal from '@/components/common/ConfirmModal';
 
 export default function CustomersPage() {
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(true);
-  const [customers, setCustomers] = useState<any[]>([]);
+  const queryClient = useQueryClient();
+  const { data: customers = [], isPending: isLoading } = useQuery({
+    queryKey: ['customers', 'list'],
+    queryFn: getCustomers,
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -27,12 +31,8 @@ export default function CustomersPage() {
   const [page, setPage] = useState(1);
   const filterRef = useRef<HTMLDivElement>(null);
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    const data = await getCustomers();
-    setCustomers(data);
-    setIsLoading(false);
-  };
+  // 고객 정보는 견적서 목록에도 쓰이므로 전체 캐시를 무효화한다
+  const refetchCustomers = () => queryClient.invalidateQueries();
 
   // 메뉴 및 필터 외부 클릭 감지
   useEffect(() => {
@@ -71,10 +71,6 @@ export default function CustomersPage() {
   const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
   const pageCustomers = filteredCustomers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const handleDelete = (id: string, name: string) => {
     setDeletingCustomerData({ id, name });
     setIsDeleteConfirmOpen(true);
@@ -86,7 +82,7 @@ export default function CustomersPage() {
     const res = await deleteCustomer(deletingCustomerData.id);
     if (res.success) {
       toast.success('삭제되었습니다.');
-      fetchData();
+      refetchCustomers();
     } else {
       toast.error(res.error || '삭제 중 오류가 발생했습니다.');
     }
@@ -164,7 +160,7 @@ export default function CustomersPage() {
           setIsModalOpen(false);
           setEditingCustomer(null);
         }}
-        onSuccess={fetchData}
+        onSuccess={refetchCustomers}
         customer={editingCustomer}
         isReadOnly={isReadOnly}
       />

@@ -5,7 +5,8 @@ import {
   PieChart, Pie, Cell, Legend
 } from 'recharts';
 import { DollarSign, TrendingUp, CreditCard, Download, Activity, Calendar, Filter, PieChart as PieIcon } from 'lucide-react';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PageLoader from '@/components/common/PageLoader';
 import Pagination, { PAGE_SIZE } from '@/components/common/Pagination';
@@ -18,30 +19,25 @@ import { formatDot } from '@/lib/dateFormat';
 
 export default function SalesPage() {
   const fmt = useFormatDate();
-  const [isLoading, setIsLoading] = useState(true);
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>(null);
-  const [monthlyData, setMonthlyData] = useState<{ name: string; amount: number }[]>([]);
+  const queryClient = useQueryClient();
+  const { data: transactions = [], isPending: isTxPending } = useQuery({
+    queryKey: ['sales', 'transactions'],
+    queryFn: getTransactions,
+  });
+  const { data: stats, isPending: isStatsPending } = useQuery({
+    queryKey: ['sales', 'stats'],
+    queryFn: getSalesStats,
+  });
+  const { data: monthlyData = [], isPending: isMonthPending } = useQuery({
+    queryKey: ['sales', 'monthly'],
+    queryFn: getMonthlySalesStats,
+  });
+  const isLoading = isTxPending || isStatsPending || isMonthPending;
   const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'pending'>('all');
   const [txPage, setTxPage] = useState(1);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    const [txData, statData, monthData] = await Promise.all([
-      getTransactions(),
-      getSalesStats(),
-      getMonthlySalesStats()
-    ]);
-    setTransactions(txData);
-    setStats(statData);
-    setMonthlyData(monthData);
-    setIsLoading(false);
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const refetchSales = () => queryClient.invalidateQueries({ queryKey: ['sales'] });
 
   // 필터가 바뀌면 첫 페이지로
   useEffect(() => {
@@ -309,7 +305,7 @@ export default function SalesPage() {
       <TransactionModal
         isOpen={isTransactionModalOpen}
         onClose={() => setIsTransactionModalOpen(false)}
-        onSuccess={fetchData}
+        onSuccess={refetchSales}
       />
     </div>
   );

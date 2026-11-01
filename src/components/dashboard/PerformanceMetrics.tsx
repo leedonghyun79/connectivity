@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getDailyStats, getDailyStatsRange, getMonthlyStatsRange, syncAllStats } from '@/lib/actions';
 import {
   AreaChart,
@@ -40,7 +41,7 @@ export default function PerformanceMetrics({ initialDetail = false }: { initialD
   const today = kstToday();
   const thisMonth = today.slice(0, 7);
 
-  const [stats, setStats] = useState<any[]>([]);
+  const queryClient = useQueryClient();
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDetail, setIsDetail] = useState(initialDetail);
   const [detailView, setDetailView] = useState<DetailView>('daily');
@@ -49,25 +50,21 @@ export default function PerformanceMetrics({ initialDetail = false }: { initialD
   const [dailyEnd, setDailyEnd] = useState(today);
   const [monthStart, setMonthStart] = useState(() => shiftMonths(thisMonth, -11));
   const [monthEnd, setMonthEnd] = useState(thisMonth);
-  // 현재 stats가 월별 데이터인지 (탭을 바꾼 직후 옛 데이터로 렌더링되는 것 방지)
-  const [dataMonthly, setDataMonthly] = useState(false);
 
-  const [isLoaded, setIsLoaded] = useState(false);
-
-  const loadStats = async () => {
-    setIsLoaded(false);
-    let data;
-    if (!isDetail) data = await getDailyStats(7);
-    else if (detailView === 'daily') data = await getDailyStatsRange(dailyStart, dailyEnd);
-    else data = await getMonthlyStatsRange(monthStart, monthEnd);
-    setStats(data);
-    setDataMonthly(isDetail && detailView === 'monthly');
-    setIsLoaded(true);
-  };
+  // 보기 모드와 기간을 키에 모두 넣어서, 탭을 바꿔도 현재 조건의 데이터만 그린다
+  const statsQuery = useQuery({
+    queryKey: ['visitors', 'stats', isDetail, detailView, dailyStart, dailyEnd, monthStart, monthEnd],
+    queryFn: (): Promise<any[]> => {
+      if (!isDetail) return getDailyStats(7);
+      if (detailView === 'daily') return getDailyStatsRange(dailyStart, dailyEnd);
+      return getMonthlyStatsRange(monthStart, monthEnd);
+    },
+  });
+  const stats: any[] = statsQuery.data ?? [];
+  const isLoaded = !statsQuery.isPending;
 
   useEffect(() => {
     setPage(1);
-    loadStats();
   }, [isDetail, detailView, dailyStart, dailyEnd, monthStart, monthEnd]);
 
   const handleDailyChange = (key: 'start' | 'end', value: string) => {
@@ -97,13 +94,13 @@ export default function PerformanceMetrics({ initialDetail = false }: { initialD
   const handleSync = async () => {
     setIsSyncing(true);
     const result = await syncAllStats();
-    await loadStats();
+    await queryClient.invalidateQueries({ queryKey: ['visitors'] });
     setIsSyncing(false);
     if (result.success) toast.success('GA4 데이터와 동기화되었습니다.');
     else toast.error(result.error);
   };
 
-  const isMonthly = dataMonthly;
+  const isMonthly = isDetail && detailView === 'monthly';
 
   // 차트 (기본 화면, 최근 7일) — 시간순으로 뒤집어서 표시
   const chartData = [...stats].reverse().map(s => ({

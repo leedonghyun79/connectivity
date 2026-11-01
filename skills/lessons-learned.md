@@ -47,3 +47,10 @@
   `title`/`contentHtml`과 별개로 `description String?`(150~160자, 작성자 직접 입력) 필드를
   처음부터 포함한다. 비어있을 때만 본문에서 자동 요약(`src/lib/seo.ts`의 `excerptFromHtml`)으로
   fallback하고, 작성 폼에는 150~160자 권장 글자수 카운터를 함께 둔다.
+
+## [2026-10-30] 클라이언트 데이터 캐시 (TanStack Query)
+
+### 교훈 #7 — 페이지 데이터는 useEffect+useState 대신 useQuery로 읽는다
+- **원인**: `QueryProvider`(TanStack Query)는 설치·등록돼 있었지만 어떤 페이지도 쓰지 않았다. 페이지마다 `useEffect`로 서버 액션을 호출하고 `isLoading=true`로 시작해서, 메뉴를 떠났다 돌아오면 캐시 없이 스켈레톤과 재요청이 반복됐다.
+- **적용**: 목록/통계 데이터는 `useQuery({ queryKey, queryFn })`로 읽는다. 스켈레톤 조건은 `isPending`(캐시 없는 첫 로딩)만 쓴다. 생성·수정·삭제 뒤에는 `invalidateQueries`로 해당 키를 무효화한다. 여러 페이지가 같은 데이터를 쓰면(고객 ↔ 견적서) 무효화 범위를 넓힌다.
+- **주의**: `queryFn`에 인자를 받는 액션을 그대로 넘기면 TanStack이 context 객체를 첫 인자로 넘긴다. 인자가 필요한 것은 화살표 함수로 감싼다. 기간 필터처럼 키가 바뀌는 화면은 `placeholderData: keepPreviousData`로 이전 화면을 유지한다.

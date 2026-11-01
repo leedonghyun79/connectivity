@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   getStatsByDate,
   getLogsByDate
@@ -37,28 +38,27 @@ function LogsContent() {
 
   const initialDate = searchParams.get('date') || getKSTToday();
   const [selectedDate, setSelectedDate] = useState(initialDate);
-  const [stats, setStats] = useState<any>(null);
-  const [logs, setLogs] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
+
+  // 날짜별로 캐시하고, 날짜를 바꿔도 이전 날짜 화면을 유지한 채 표만 로딩 표시
+  const statsQuery = useQuery({
+    queryKey: ['logs', 'stats', selectedDate],
+    queryFn: () => getStatsByDate(selectedDate),
+    placeholderData: keepPreviousData,
+  });
+  const logsQuery = useQuery({
+    queryKey: ['logs', 'list', selectedDate],
+    queryFn: () => getLogsByDate(selectedDate),
+    placeholderData: keepPreviousData,
+  });
+  const stats = statsQuery.data;
+  const logs = logsQuery.data ?? [];
+  // 첫 로딩(isPending)과 날짜 변경 중(isPlaceholderData) 모두 로딩으로 본다
+  const isLoading = [statsQuery, logsQuery].some(q => q.isPending || q.isPlaceholderData);
 
   // 날짜가 바뀌면 첫 페이지로
   useEffect(() => {
     setPage(1);
-  }, [selectedDate]);
-
-  useEffect(() => {
-    async function loadData() {
-      setIsLoading(true);
-      const [newStats, newLogs] = await Promise.all([
-        getStatsByDate(selectedDate),
-        getLogsByDate(selectedDate)
-      ]);
-      setStats(newStats);
-      setLogs(newLogs);
-      setIsLoading(false);
-    }
-    loadData();
   }, [selectedDate]);
 
   const handleDateChange = (newDate: string) => {

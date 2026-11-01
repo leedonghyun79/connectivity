@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { getTopSources } from '@/lib/actions';
@@ -38,23 +39,20 @@ function sourceLabel({ source, medium }: { source: string; medium: string }) {
 
 export default function VisitorSitesPage() {
   const today = kstToday();
-  const [items, setItems] = useState<SourceItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [startDate, setStartDate] = useState(() => shiftDays(today, -29));
   const [endDate, setEndDate] = useState(today);
+  // 기간별로 캐시하고, 기간을 바꿔도 이전 표를 유지한다 (원래도 기간 변경 시 스켈레톤을 쓰지 않았음)
+  const { data, isPending: isLoading } = useQuery({
+    queryKey: ['visitors', 'sites', startDate, endDate],
+    queryFn: () => getTopSources(startDate, endDate),
+    placeholderData: keepPreviousData,
+  });
+  const items: SourceItem[] = data?.items ?? [];
 
+  // 기간이 바뀌면 첫 페이지로
   useEffect(() => {
-    let cancelled = false;
     setPage(1);
-    getTopSources(startDate, endDate).then(data => {
-      if (cancelled) return;
-      setItems(data.items);
-      setIsLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, [startDate, endDate]);
 
   const handleDateChange = (key: 'start' | 'end', value: string) => {

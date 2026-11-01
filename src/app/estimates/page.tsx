@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, FileText, CheckCircle, Clock, Plus, MoreHorizontal, Edit, Trash2 } from 'lucide-react';
 import PageLoader from '@/components/common/PageLoader';
 import { getEstimates, getEstimateStats, deleteEstimate } from '@/lib/actions';
@@ -13,9 +14,16 @@ import ConfirmModal from '@/components/common/ConfirmModal';
 import { formatDot } from '@/lib/dateFormat';
 
 export default function EstimatesPage() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [estimates, setEstimates] = useState<any[]>([]);
-  const [stats, setStats] = useState({ totalAmount: 0, pending: 0, approved: 0 });
+  const queryClient = useQueryClient();
+  const { data: estimates = [], isPending: isEstimatesPending } = useQuery({
+    queryKey: ['estimates', 'list'],
+    queryFn: getEstimates,
+  });
+  const { data: stats = { totalAmount: 0, pending: 0, approved: 0 }, isPending: isStatsPending } = useQuery({
+    queryKey: ['estimates', 'stats'],
+    queryFn: getEstimateStats,
+  });
+  const isLoading = isEstimatesPending || isStatsPending;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedEstimate, setSelectedEstimate] = useState<any>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -54,20 +62,7 @@ export default function EstimatesPage() {
     return matchesSearch && matchesStatus;
   });
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    const [data, statData] = await Promise.all([
-      getEstimates(),
-      getEstimateStats()
-    ]);
-    setEstimates(data);
-    setStats(statData);
-    setIsLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const refetchEstimates = () => queryClient.invalidateQueries({ queryKey: ['estimates'] });
 
   const handleRowClick = (estimate: any) => {
     setSelectedEstimate(estimate);
@@ -87,7 +82,7 @@ export default function EstimatesPage() {
     const result = await deleteEstimate(deletingId);
     if (result.success) {
       toast.success('견적서가 삭제되었습니다.');
-      fetchData();
+      refetchEstimates();
     } else {
       toast.error(result.error);
     }
@@ -126,7 +121,7 @@ export default function EstimatesPage() {
           setIsModalOpen(false);
           setEditingEstimate(null);
         }}
-        onSuccess={fetchData}
+        onSuccess={refetchEstimates}
         editData={editingEstimate}
       />
 

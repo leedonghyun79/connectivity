@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "next-auth/react";
 import PageLoader from "@/components/common/PageLoader";
@@ -29,16 +30,12 @@ const tabs: { id: TabId; label: string; icon: any }[] = [
 export default function SettingsPage() {
   const { data: session, update } = useSession();
   const [activeTab, setActiveTab] = useState<TabId>('profile');
-  const [config, setConfig] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchConfig = async () => {
-      const data = await getSystemConfig();
-      if (data) setConfig(data);
-    };
-    fetchConfig().finally(() => setIsLoading(false));
-  }, []);
+  const queryClient = useQueryClient();
+  const { data: config, isPending: isLoading } = useQuery({
+    queryKey: ['settings', 'config'],
+    queryFn: getSystemConfig,
+  });
+  const refetchConfig = () => queryClient.invalidateQueries({ queryKey: ['settings', 'config'] });
 
   const handleSave = async () => {
     toast.info("우측 하단의 개별 섹션 저장 버튼을 이용해주세요.");
@@ -81,8 +78,8 @@ export default function SettingsPage() {
         {/* 탭 콘텐츠 */}
         <div className="lg:col-span-3 space-y-8">
           {activeTab === 'profile' && <ProfileTab session={session} update={update} />}
-          {activeTab === 'notifications' && <NotificationsTab initialConfig={config} onSave={() => getSystemConfig().then(setConfig)} />}
-          {activeTab === 'locale' && <LocaleTab initialConfig={config} onSave={() => getSystemConfig().then(setConfig)} />}
+          {activeTab === 'notifications' && <NotificationsTab initialConfig={config} onSave={refetchConfig} />}
+          {activeTab === 'locale' && <LocaleTab initialConfig={config} onSave={refetchConfig} />}
           {activeTab === 'storage' && <StorageTab />}
         </div>
       </div>
@@ -444,32 +441,27 @@ function LocaleTab({ initialConfig, onSave }: { initialConfig: any; onSave: () =
 }
 
 function StorageTab() {
-  const [stats, setStats] = useState({ dbSizeMB: 0, totalRecords: 0 });
-  const [logs, setLogs] = useState<any[]>([]);
+  const queryClient = useQueryClient();
+  const { data: stats = { dbSizeMB: 0, totalRecords: 0 }, isPending: isStatsPending } = useQuery({
+    queryKey: ['settings', 'storage', 'stats'],
+    queryFn: getSystemStats,
+  });
+  const { data: logs = [], isPending: isLogsPending } = useQuery({
+    queryKey: ['settings', 'storage', 'logs'],
+    queryFn: getSystemLogs,
+  });
+  const isLoading = isStatsPending || isLogsPending;
   const [logPage, setLogPage] = useState(1);
   const logTotalPages = Math.max(1, Math.ceil(logs.length / PAGE_SIZE));
   const pageLogs = logs.slice((logPage - 1) * PAGE_SIZE, logPage * PAGE_SIZE);
-  const [isLoading, setIsLoading] = useState(true);
   const [isResetting, setIsResetting] = useState(false);
 
   const total = 500; // Neon DB 무료 티어 할당량 (500MB)
   const used = stats.dbSizeMB;
   const pct = Math.min(100, Math.round((used / total) * 100));
 
-  const loadData = async () => {
-    setIsLoading(true);
-    const [newStats, newLogs] = await Promise.all([
-      getSystemStats(),
-      getSystemLogs()
-    ]);
-    setStats(newStats);
-    setLogs(newLogs);
-    setIsLoading(false);
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  // 초기화는 모든 데이터를 지우므로 전체 캐시를 무효화한다
+  const loadData = () => queryClient.invalidateQueries();
 
   const handleReset = async () => {
     if (!confirm('정말로 모든 데이터를 초기화하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) return;

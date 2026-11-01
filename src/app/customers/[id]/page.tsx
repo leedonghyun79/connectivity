@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCustomerById, deleteCustomer } from '@/lib/actions';
 import PageLoader from '@/components/common/PageLoader';
 import CustomerModal from '@/components/modals/CustomerModal';
@@ -38,26 +39,25 @@ export default function CustomerDetailPage() {
   const router = useRouter();
   const id = params.id as string;
 
-  const [customer, setCustomer] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: customer, isPending: isLoading } = useQuery({
+    queryKey: ['customers', 'detail', id],
+    queryFn: () => getCustomerById(id),
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'projects' | 'estimates' | 'transactions' | 'inquiries'>('projects');
   const fmt = useFormatDate();
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
-    const data = await getCustomerById(id);
-    if (!data) {
+  useEffect(() => {
+    if (!isLoading && !customer) {
       toast.error('고객 정보를 찾을 수 없습니다.');
       router.push('/customers/page/1');
-      return;
     }
-    setCustomer(data);
-    setIsLoading(false);
-  }, [id, router]);
+  }, [isLoading, customer, router]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  // 수정 모달 저장 후 상세 데이터를 다시 받는다
+  const refetchCustomer = () => queryClient.invalidateQueries();
 
   const handleDelete = () => {
     setIsDeleteConfirmOpen(true);
@@ -67,6 +67,8 @@ export default function CustomerDetailPage() {
     const res = await deleteCustomer(id);
     if (res.success) {
       toast.success('고객이 삭제되었습니다.');
+      // 목록으로 돌아가기 전에 삭제된 고객이 캐시에 남지 않도록 무효화
+      queryClient.invalidateQueries();
       router.push('/customers/page/1');
     } else {
       toast.error(res.error || '삭제 중 오류가 발생했습니다.');
@@ -89,7 +91,7 @@ export default function CustomerDetailPage() {
       <CustomerModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={fetchData}
+        onSuccess={refetchCustomer}
         customer={customer}
         isReadOnly={false}
       />
@@ -426,7 +428,7 @@ export default function CustomerDetailPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         customer={customer}
-        onSuccess={fetchData}
+        onSuccess={refetchCustomer}
       />
 
       <ConfirmModal

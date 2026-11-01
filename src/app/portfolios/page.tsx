@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Pencil, Trash2, Send, Undo2, Loader2, Briefcase } from 'lucide-react';
@@ -21,18 +22,16 @@ type Portfolio = {
 
 export default function PortfoliosPage() {
   const router = useRouter();
-  const [rows, setRows] = useState<Portfolio[]>([]);
+  const queryClient = useQueryClient();
+  const { data: rows = [], isPending: loading } = useQuery({
+    queryKey: ['portfolios', 'list'],
+    queryFn: async () => (await getPortfolios()) as Portfolio[],
+  });
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    setRows((await getPortfolios()) as Portfolio[]);
-    setLoading(false);
-  };
-  useEffect(() => { load(); }, []);
+  const load = () => queryClient.invalidateQueries({ queryKey: ['portfolios'] });
 
   const doPublish = async (id: string) => {
     setBusyId(id);

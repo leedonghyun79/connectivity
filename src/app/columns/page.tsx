@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { Plus, Pencil, Trash2, Send, Undo2, Loader2, FileText } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,18 +22,16 @@ type Column = {
 
 export default function ColumnsPage() {
   const router = useRouter();
-  const [rows, setRows] = useState<Column[]>([]);
+  const queryClient = useQueryClient();
+  const { data: rows = [], isPending: loading } = useQuery({
+    queryKey: ['columns', 'list'],
+    queryFn: async () => (await getColumns()) as Column[],
+  });
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  const load = async () => {
-    setLoading(true);
-    setRows((await getColumns()) as Column[]);
-    setLoading(false);
-  };
-  useEffect(() => { load(); }, []);
+  const load = () => queryClient.invalidateQueries({ queryKey: ['columns'] });
 
   const doPublish = async (id: string) => {
     setBusyId(id);

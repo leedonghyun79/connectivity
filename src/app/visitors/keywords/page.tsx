@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Zap, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getSearchConsoleDaily, getTopSearchQueries } from '@/lib/actions';
@@ -37,13 +38,16 @@ function fillDays(start: string, end: string, rows: DailyItem[]) {
 
 export default function VisitorKeywordsPage() {
   const today = kstToday();
-  const [items, setItems] = useState<QueryItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  // 기간을 바꿔서 다시 불러오는 중인지 (표만 스켈레톤으로 바꾸고 헤더·날짜는 유지)
-  const [isFetching, setIsFetching] = useState(false);
   const [page, setPage] = useState(1);
   const [startDate, setStartDate] = useState(() => shiftDays(today, -29));
   const [endDate, setEndDate] = useState(today);
+  // 기간별로 캐시하고, 기간을 바꿔 다시 불러오는 동안(isPlaceholderData)에는 표만 스켈레톤으로 바꾼다
+  const { data, isPending: isLoading, isPlaceholderData: isFetching } = useQuery({
+    queryKey: ['visitors', 'keywords', startDate, endDate],
+    queryFn: () => getTopSearchQueries(startDate, endDate),
+    placeholderData: keepPreviousData,
+  });
+  const items: QueryItem[] = data?.items ?? [];
   // 모달에서 보고 있는 검색어 (null이면 모달 닫힘)
   const [selected, setSelected] = useState<QueryItem | null>(null);
   const [daily, setDaily] = useState<DailyItem[] | null>(null);
@@ -51,19 +55,9 @@ export default function VisitorKeywordsPage() {
   const chartBoxRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(0);
 
+  // 기간이 바뀌면 첫 페이지로
   useEffect(() => {
-    let cancelled = false;
     setPage(1);
-    setIsFetching(true);
-    getTopSearchQueries(startDate, endDate).then(data => {
-      if (cancelled) return;
-      setItems(data.items);
-      setIsLoading(false);
-      setIsFetching(false);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, [startDate, endDate]);
 
   // 모달이 열려 있을 때만 그 검색어의 일별 데이터를 가져온다

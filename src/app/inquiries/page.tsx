@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, MessageCircle, AlertCircle, CheckCircle2, MessageSquare } from 'lucide-react';
 import PageLoader from '@/components/common/PageLoader';
 import Pagination, { PAGE_SIZE } from '@/components/common/Pagination';
@@ -11,9 +12,16 @@ import { formatDot } from '@/lib/dateFormat';
 type FilterTab = 'all' | 'pending' | 'answered';
 
 export default function InquiriesPage() {
-  const [isLoading, setIsLoading] = useState(true);
-  const [inquiries, setInquiries] = useState<any[]>([]);
-  const [stats, setStats] = useState({ total: 0, pending: 0, answered: 0 });
+  const queryClient = useQueryClient();
+  const { data: inquiries = [], isPending: isInquiriesPending } = useQuery({
+    queryKey: ['inquiries', 'list'],
+    queryFn: getInquiries,
+  });
+  const { data: stats = { total: 0, pending: 0, answered: 0 }, isPending: isStatsPending } = useQuery({
+    queryKey: ['inquiries', 'stats'],
+    queryFn: getInquiryStats,
+  });
+  const isLoading = isInquiriesPending || isStatsPending;
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
@@ -33,20 +41,7 @@ export default function InquiriesPage() {
   const [selectedInquiry, setSelectedInquiry] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    const [data, statData] = await Promise.all([
-      getInquiries(),
-      getInquiryStats()
-    ]);
-    setInquiries(data);
-    setStats(statData);
-    setIsLoading(false);
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const refetchInquiries = () => queryClient.invalidateQueries({ queryKey: ['inquiries'] });
 
   // 필터 + 검색 적용
   const filteredInquiries = inquiries.filter(inquiry => {
@@ -100,7 +95,7 @@ export default function InquiriesPage() {
           setSelectedInquiry(null);
         }}
         inquiry={selectedInquiry}
-        onSuccess={fetchData}
+        onSuccess={refetchInquiries}
       />
 
       {/* 헤더 섹션 */}
