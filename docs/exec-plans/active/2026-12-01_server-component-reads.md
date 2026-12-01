@@ -23,7 +23,7 @@ async function CardSection() { return <Card data={await getX()} />; }
 
 ## Acceptance Criteria(수용 기준)
 - [x] 슬라이스 A — 대시보드(`/`): 서버 컴포넌트 + 카드 6개 각각 Suspense. 대시보드 전용 조회는 `src/lib/queries/dashboard.ts`로 이동.
-- [ ] 슬라이스 B — `inquiries`, `estimates` (목록 + 통계 + 모달 쓰기 → `router.refresh()`)
+- [x] 슬라이스 B — `inquiries`, `estimates` (목록 + 통계 + 모달 쓰기 → `router.refresh()`)
 - [ ] 슬라이스 C — `customers`(목록/상세), `sales`, `logs`
 - [ ] 슬라이스 D — `columns`, `portfolios`, `settings`
 - [ ] 슬라이스 E — `visitors/*` (기간 필터: searchParams 기반으로 전환 검토)
@@ -47,6 +47,20 @@ async function CardSection() { return <Card data={await getX()} />; }
 - 테스트: `npx jest` 4 suite / 7 test 실패. 기존 실패 목록과 동일, 회귀 없음.
 - className 변경 0줄.
 - 미검증: 로그인한 브라우저에서 실제 렌더·스트리밍 순서. `npm run dev` 후 대시보드에서 카드가 스켈레톤 → 데이터 순으로 채워지는지 확인 필요.
+
+## 슬라이스 B 결과 (2026-12-01)
+- 목록 페이지 패턴: 기존 `page.tsx`를 `git mv`로 `XxxView.tsx`(클라이언트)로 옮기고, 새 `page.tsx`(서버)에서 `Promise.all`로 조회 → View에 props 전달.
+- 로딩: 기존 `PageLoader`(페이지 전체 스켈레톤)를 `Suspense fallback`으로 그대로 사용.
+- 쓰기 후 갱신: `invalidateQueries` → `router.refresh()`. transition으로 처리되어 스켈레톤이 다시 뜨지 않고 검색어·필터·모달 상태가 유지된다.
+- `getInquiries`/`getInquiryStats`/`getEstimates`/`getEstimateStats`는 `actions.ts`에서 `queries/inquiries.ts`, `queries/estimates.ts`로 이동 (다른 사용처 없음 확인).
+- 검증: `tsc` exit 0, `eslint` exit 0, `next build` 통과(`/inquiries`, `/estimates` ƒ Dynamic, First Load JS 130→120kB / 293→283kB), `jest` 기존 실패 7개 동일, className 변경 0줄.
+- 미검증: 로그인 상태에서 상태 변경·답변·삭제 후 목록 갱신, 대시보드 `?id=` 진입 시 모달 자동 열림.
+
+## 추가 수정 — 대기 문의 배지 중복 요청 (2026-12-01)
+- 원인: `usePendingInquiries`를 Header와 Sidebar가 각각 `useState`+`useEffect`로 호출해, 페이지 이동마다 `getPendingInquirySummary`가 2번씩 순서대로 실행됐다.
+- 수정: React Query 키 `['pending-inquiries']` 하나를 공유. 이동 시 `refetch({ cancelRefetch: false })`로 진행 중인 요청에 합류 → 1번만 실행. 30초 폴링은 `refetchInterval`(탭이 백그라운드면 정지, 기존 visibility 체크와 동일).
+- 문의 답변·상태 변경·삭제 후 배지도 바로 갱신 (`invalidateQueries(['pending-inquiries'])`).
+- 검증: `tsc`/`eslint` exit 0, `next build` 통과. 반환값 형태(`count`, `recent`, `isLoaded`, `refresh`)는 그대로라 Header·Sidebar 코드는 변경 없음.
 
 ## 롤백
 슬라이스 단위 커밋을 revert한다.

@@ -255,29 +255,6 @@ export async function createEstimate(data: {
   }
 }
 
-// 견적서 목록 가져오기
-export async function getEstimates() {
-  try {
-    const estimates = await prisma.estimate.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { customer: true, items: true },
-    });
-    return estimates.map(est => ({
-      ...est,
-      amount: est.amount ? est.amount.toString() : '0',
-      items: est.items.map(item => ({
-        ...item,
-        unitPrice: item.unitPrice.toString(),
-        supplyValue: item.supplyValue.toString(),
-        vat: item.vat.toString(),
-      }))
-    }));
-  } catch (error) {
-    console.error('Failed to fetch estimates:', error);
-    return [];
-  }
-}
-
 // 견적서 수정
 export async function updateEstimate(id: string, data: {
   title: string;
@@ -450,20 +427,6 @@ export async function sendEstimateEmail(estimateId: string, email: string, pdfBa
  * 문의 관련 액션
  */
 
-// 문의 목록 가져오기
-export async function getInquiries() {
-  try {
-    const inquiries = await prisma.inquiry.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: { customer: true },
-    });
-    return inquiries;
-  } catch (error) {
-    console.error('Failed to fetch inquiries:', error);
-    return [];
-  }
-}
-
 // 문의 상태 변경
 export async function updateInquiryStatus(id: string, status: string) {
   try {
@@ -514,22 +477,6 @@ export async function deleteInquiry(id: string) {
   } catch (error) {
     console.error('Failed to delete inquiry:', error);
     return { success: false, error: '문의 삭제에 실패했습니다.' };
-  }
-}
-
-// 문의 통계 가져오기
-export async function getInquiryStats() {
-  try {
-    const [total, pending, answered] = await Promise.all([
-      prisma.inquiry.count(),
-      prisma.inquiry.count({ where: { status: 'pending' } }),
-      prisma.inquiry.count({ where: { status: 'answered' } }),
-    ]);
-
-    return { total, pending, answered };
-  } catch (error) {
-    console.error('Failed to fetch inquiry stats:', error);
-    return { total: 0, pending: 0, answered: 0 };
   }
 }
 
@@ -1027,28 +974,6 @@ export async function getCustomerStats() {
   } catch (error) {
     console.error('Error fetching customer stats:', error);
     return { total: 0, pending: 0, processing: 0, closed: 0 };
-  }
-}
-
-/**
- * 대시보드: 견적 통계 (AnalyticsTable용)
- */
-export async function getEstimateStats() {
-  try {
-    const [pending, approved, totalSum] = await Promise.all([
-      prisma.estimate.count({ where: { status: 'pending' } }),
-      prisma.estimate.count({ where: { status: 'approved' } }),
-      prisma.estimate.aggregate({ _sum: { amount: true } })
-    ]);
-
-    return {
-      pending,
-      approved,
-      totalAmount: Number(totalSum._sum.amount || 0)
-    };
-  } catch (error) {
-    console.error('Error fetching estimate stats:', error);
-    return { pending: 0, approved: 0, totalAmount: 0 };
   }
 }
 
