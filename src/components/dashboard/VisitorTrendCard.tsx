@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { getDailyStats } from '@/lib/actions';
+import type { getDailyStats } from '@/lib/actions';
 import {
   AreaChart,
   Area,
@@ -13,17 +12,11 @@ import {
 import { TrendingUp } from 'lucide-react';
 import { useChartSize } from '@/hooks/useChartSize';
 
-export default function VisitorTrendCard() {
-  const [stats, setStats] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function VisitorTrendCard({ data }: { data?: Awaited<ReturnType<typeof getDailyStats>> }) {
+  const isLoading = !data;
+  const stats = data ?? [];
   const chart = useChartSize();
-
-  useEffect(() => {
-    getDailyStats(7).then(data => {
-      setStats(data);
-      setIsLoading(false);
-    });
-  }, []);
 
   // 시간순으로 뒤집어서 표시
   const chartData = [...stats].reverse().map(s => ({

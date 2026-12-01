@@ -1,13 +1,8 @@
-import { useState, useEffect } from 'react';
-import { getDashboardStats } from '@/lib/actions';
+import type { WorkStats } from '@/lib/queries/dashboard';
 import { Users, MessageSquare, FileText, Banknote } from 'lucide-react';
 
-export default function WorkStatusCards() {
-  const [stats, setStats] = useState<any>(null);
-
-  useEffect(() => {
-    getDashboardStats().then(setStats);
-  }, []);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function WorkStatusCards({ data: stats }: { data?: WorkStats }) {
 
   // 데이터 도착 전에는 카드 모양의 스켈레톤 표시
   if (!stats) {

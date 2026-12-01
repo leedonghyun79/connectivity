@@ -1,7 +1,4 @@
-'use client';
-
-import { useState, useEffect } from 'react';
-import { getTrafficSources } from '@/lib/actions';
+import type { getTrafficSources } from '@/lib/actions';
 import Link from 'next/link';
 import { PieChart, ArrowUpRight } from 'lucide-react';
 
@@ -14,18 +11,11 @@ const STYLE: Record<string, { color: string; bg: string }> = {
   '기타': { color: '#F7F7F7', bg: 'bg-gray-50' },
 };
 
-export default function TrafficSource() {
-  const [total, setTotal] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [items, setItems] = useState<{ label: string; value: number }[] | null>(null);
-
-  useEffect(() => {
-    getTrafficSources(30).then(data => {
-      setTotal(data.total);
-      setItems(data.items);
-      setIsLoading(false);
-    });
-  }, []);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function TrafficSource({ data: traffic }: { data?: Awaited<ReturnType<typeof getTrafficSources>> }) {
+  const isLoading = !traffic;
+  const total = traffic?.total ?? null;
+  const items = traffic?.items ?? null;
 
   const data = (items ?? []).map(item => ({ ...item, ...STYLE[item.label] }));
 

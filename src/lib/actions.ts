@@ -788,7 +788,12 @@ export async function getMonthlyStats(months = 12) {
  */
 export async function getTrafficSources(days = 30) {
   try {
-    const totals = await fetchGA4TrafficSources(days);
+    // GA4 API는 느리므로 5분 캐시 (syncAllStats에서 ga4-traffic 태그로 무효화)
+    const totals = await unstable_cache(
+      () => fetchGA4TrafficSources(days),
+      ['ga4-traffic-sources', String(days)],
+      { revalidate: GA4_TRAFFIC_TTL_SEC, tags: [GA4_TRAFFIC_TAG] }
+    )();
     const total = Object.values(totals).reduce((a, b) => a + b, 0);
     const order = ['구글 검색', '네이버 검색', '소셜 미디어', '직접 유입', '참조 링크', '기타'] as const;
     return {
@@ -1003,54 +1008,6 @@ export async function getRecentWorkFeed() {
   } catch (error) {
     console.error('Error fetching recent work feed:', error);
     return [];
-  }
-}
-
-/**
- * 대시보드: 최근 문의 목록
- */
-export async function getRecentInquiries() {
-  try {
-    return await prisma.inquiry.findMany({
-      take: 4,
-      orderBy: { createdAt: 'desc' },
-      include: { customer: true }
-    });
-  } catch (error) {
-    console.error('Error fetching recent inquiries:', error);
-    return [];
-  }
-}
-
-/**
- * 대시보드: 통합 통계 데이터 (상단 카드용)
- */
-export async function getDashboardStats() {
-  try {
-    const [pendingInquiries, pendingEstimates, totalRevenue] = await Promise.all([
-      prisma.inquiry.count({ where: { status: 'pending' } }),
-      prisma.estimate.count({ where: { status: 'pending' } }),
-      prisma.transaction.aggregate({
-        _sum: { amount: true },
-        where: { status: 'completed' }
-      })
-    ]);
-
-    // 오늘(KST) 날짜의 GA4 순 방문자 — 동기화 전이면 0
-    const kstToday = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const todayStat = await prisma.dailyStat.findUnique({
-      where: { date: new Date(`${kstToday}T00:00:00+09:00`) },
-    });
-
-    return {
-      todayVisitors: todayStat?.visitors ?? 0, 
-      pendingInquiries,
-      pendingEstimates,
-      totalRevenue: totalRevenue._sum.amount || 0
-    };
-  } catch (error) {
-    console.error('Error fetching dashboard stats:', error);
-    return { todayVisitors: 0, pendingInquiries: 0, pendingEstimates: 0, totalRevenue: 0 };
   }
 }
 

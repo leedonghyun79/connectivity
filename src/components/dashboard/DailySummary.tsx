@@ -1,12 +1,15 @@
-'use client';
-
-import { useState, useEffect } from 'react';
-import { getTodayStats } from '@/lib/actions';
+import type { getTodayStats } from '@/lib/actions';
 import { Users, CheckCircle2, MessageSquare, TrendingUp, Calendar } from 'lucide-react';
 
-export default function DailySummary() {
-  const [stats, setStats] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function DailySummary({ data }: { data?: Awaited<ReturnType<typeof getTodayStats>> }) {
+  const isLoading = !data;
+  const stats = data && [
+    { label: '신규 가입자', count: data.newCustomers, icon: Users, color: 'text-[#060606]', bg: 'bg-gray-50' },
+    { label: '완료된 작업', count: data.closedProjects, icon: CheckCircle2, color: 'text-[#060606]', bg: 'bg-gray-50' },
+    { label: '고객 문의', count: data.newInquiries, icon: MessageSquare, color: 'text-[#060606]', bg: 'bg-gray-50' },
+    { label: '매출 발생건', count: data.newTransactions, icon: TrendingUp, color: 'text-[#060606]', bg: 'bg-gray-50' },
+  ];
 
   const now = new Date();
   const dateParts = new Intl.DateTimeFormat('ko-KR', { month: '2-digit', day: '2-digit', weekday: 'short', timeZone: 'Asia/Seoul' }).formatToParts(now);
@@ -15,18 +18,6 @@ export default function DailySummary() {
 
   // 오늘 작업 수치가 전부 0이면 빈값 안내 (로딩 중에는 false)
   const isEmpty = stats?.every((s: any) => s.count === 0) ?? false;
-
-  useEffect(() => {
-    getTodayStats().then(data => {
-      setStats([
-        { label: '신규 가입자', count: data.newCustomers, icon: Users, color: 'text-[#060606]', bg: 'bg-gray-50' },
-        { label: '완료된 작업', count: data.closedProjects, icon: CheckCircle2, color: 'text-[#060606]', bg: 'bg-gray-50' },
-        { label: '고객 문의', count: data.newInquiries, icon: MessageSquare, color: 'text-[#060606]', bg: 'bg-gray-50' },
-        { label: '매출 발생건', count: data.newTransactions, icon: TrendingUp, color: 'text-[#060606]', bg: 'bg-gray-50' },
-      ]);
-      setIsLoading(false);
-    });
-  }, []);
 
   return (
     <div className="bg-white p-4 rounded-[8px] border border-[#D1D5DB] h-full flex flex-col">

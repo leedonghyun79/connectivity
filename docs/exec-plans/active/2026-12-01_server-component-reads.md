@@ -1,0 +1,52 @@
+# 2026-12-01 조회를 Server Component로 이전 (로딩은 컴포넌트별 스켈레톤 유지)
+
+## Objective(목표)
+Next.js App Router의 일반적인 구조로 맞춘다.
+- **조회**: 서버 컴포넌트에서 직접 DB 조회 (`src/lib/queries/*`, `'use server'` 아님 → 외부 호출 엔드포인트로 노출되지 않음)
+- **쓰기**: 서버 액션 (`src/lib/actions.ts`) + `revalidatePath`
+- **로딩**: 기존 컴포넌트별 스켈레톤을 그대로 `<Suspense fallback>`으로 사용. 먼저 끝난 카드부터 채워진다 (스트리밍).
+
+배경: 클라이언트 `useEffect`/`useQuery`에서 서버 액션으로 조회하면 (1) JS 로드 후에야 요청이 시작되고 (2) 서버 액션은 하나씩 순서대로 실행돼 요청이 줄줄이 이어진다.
+
+## 패턴
+```tsx
+// 컴포넌트: data prop이 없으면 기존 스켈레톤을 그린다 → fallback으로 재사용
+export default function Card({ data }: { data?: T }) { if (!data) return <기존 스켈레톤/>; ... }
+
+// page.tsx (서버)
+export const dynamic = 'force-dynamic';
+async function CardSection() { return <Card data={await getX()} />; }
+<Suspense fallback={<Card />}><CardSection /></Suspense>
+```
+- 상호작용(차트 크기 측정, 모달, 필터)이 있는 컴포넌트는 `'use client'`를 유지하고 props로 데이터만 받는다.
+- 서버→클라이언트 props로 Prisma `Decimal`은 넘길 수 없으므로 조회 함수에서 `String()`으로 변환한다.
+
+## Acceptance Criteria(수용 기준)
+- [x] 슬라이스 A — 대시보드(`/`): 서버 컴포넌트 + 카드 6개 각각 Suspense. 대시보드 전용 조회는 `src/lib/queries/dashboard.ts`로 이동.
+- [ ] 슬라이스 B — `inquiries`, `estimates` (목록 + 통계 + 모달 쓰기 → `router.refresh()`)
+- [ ] 슬라이스 C — `customers`(목록/상세), `sales`, `logs`
+- [ ] 슬라이스 D — `columns`, `portfolios`, `settings`
+- [ ] 슬라이스 E — `visitors/*` (기간 필터: searchParams 기반으로 전환 검토)
+- [ ] 모든 슬라이스에서 Tailwind className 변경 0줄 (`git diff -U0 main | grep className`)
+- [ ] 전부 이전 후 쓰지 않는 조회용 서버 액션 정리, React Query 사용처 재검토
+
+## 슬라이스 A 결과 (2026-12-01)
+- `src/app/page.tsx`: `'use client'` 제거, `force-dynamic`, 카드별 `Suspense`.
+- 컴포넌트 6개: `data?` prop을 받음. 상호작용이 없는 5개는 `'use client'` 제거(서버 컴포넌트), `VisitorTrendCard`는 차트 크기 측정 때문에 클라이언트 유지.
+- `getDashboardStats`/`getRecentInquiries`는 `actions.ts`에서 `queries/dashboard.ts`로 이동(대시보드 외 사용처 없음 확인). `getDailyStats`/`getTrafficSources`/`getTodayStats`는 다른 화면·테스트가 써서 `actions.ts`에 두고 re-export.
+- 같은 날 앞서 만든 `getDashboardData` + `useDashboardData`(요청 1개로 묶기)는 이 방식으로 대체되어 제거.
+
+## 데이터 신선도
+- `experimental.staleTimes.dynamic: 60`: 60초 안에 대시보드로 돌아오면 라우터 캐시를 보여준다.
+- 서버 액션에서 `revalidatePath`를 호출하면 클라이언트 라우터 캐시가 비워져 다음 진입 때 최신값을 조회한다.
+
+## Verification(검증) — 슬라이스 A
+- 통과: `npx tsc --noEmit` (exit 0)
+- 통과: `npx eslint src/app/page.tsx src/lib src/components/dashboard` (exit 0)
+- 통과: `npx next build` — `/`가 ƒ(Dynamic)로 빌드됨. google-gax `package.json` 경고는 main에서도 동일한 기존 경고.
+- 테스트: `npx jest` 4 suite / 7 test 실패. 기존 실패 목록과 동일, 회귀 없음.
+- className 변경 0줄.
+- 미검증: 로그인한 브라우저에서 실제 렌더·스트리밍 순서. `npm run dev` 후 대시보드에서 카드가 스켈레톤 → 데이터 순으로 채워지는지 확인 필요.
+
+## 롤백
+슬라이스 단위 커밋을 revert한다.

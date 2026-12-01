@@ -1,21 +1,12 @@
-'use client';
-
-import { useState, useEffect } from 'react';
-import { getRecentInquiries } from '@/lib/actions';
+import type { RecentInquiries } from '@/lib/queries/dashboard';
 import { AlertCircle, CheckCircle2, ArrowUpRight } from 'lucide-react';
 import { formatDot } from '@/lib/dateFormat';
 import Link from 'next/link';
 
-export default function RecentInquiryList() {
-  const [inquiries, setInquiries] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    getRecentInquiries().then(data => {
-      setInquiries(data);
-      setIsLoading(false);
-    });
-  }, []);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function RecentInquiryList({ data }: { data?: RecentInquiries }) {
+  const isLoading = !data;
+  const inquiries = data ?? [];
 
   return (
     <div className="bg-white p-4 rounded-[8px] border border-[#D1D5DB] flex flex-col gap-6 group">

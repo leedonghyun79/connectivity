@@ -1,18 +1,7 @@
-'use client';
+import type { SalesSummary } from '@/lib/queries/dashboard';
 
-import { useState, useEffect } from 'react';
-import { getTransactions, getSalesStats } from '@/lib/actions';
-
-export default function SalesMetricCards() {
-  const [stats, setStats] = useState<any>(null);
-  const [transactions, setTransactions] = useState<any[]>([]);
-
-  useEffect(() => {
-    Promise.all([getTransactions(), getSalesStats()]).then(([txData, statData]) => {
-      setTransactions(txData);
-      setStats(statData);
-    });
-  }, []);
+/** data가 없으면 스켈레톤 — Suspense fallback으로도 쓴다 */
+export default function SalesMetricCards({ data: stats }: { data?: SalesSummary }) {
 
   // 데이터 도착 전에는 카드 모양의 스켈레톤 표시
   if (!stats) {
@@ -56,7 +45,7 @@ export default function SalesMetricCards() {
       <MetricCard
         title="거래량"
         tone="text-[#060606]"
-        value={`${transactions.length}`}
+        value={`${stats.transactionCount}`}
         unit="건"
       />
     </div>

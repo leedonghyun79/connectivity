@@ -54,3 +54,10 @@
 - **원인**: `QueryProvider`(TanStack Query)는 설치·등록돼 있었지만 어떤 페이지도 쓰지 않았다. 페이지마다 `useEffect`로 서버 액션을 호출하고 `isLoading=true`로 시작해서, 메뉴를 떠났다 돌아오면 캐시 없이 스켈레톤과 재요청이 반복됐다.
 - **적용**: 목록/통계 데이터는 `useQuery({ queryKey, queryFn })`로 읽는다. 스켈레톤 조건은 `isPending`(캐시 없는 첫 로딩)만 쓴다. 생성·수정·삭제 뒤에는 `invalidateQueries`로 해당 키를 무효화한다. 여러 페이지가 같은 데이터를 쓰면(고객 ↔ 견적서) 무효화 범위를 넓힌다.
 - **주의**: `queryFn`에 인자를 받는 액션을 그대로 넘기면 TanStack이 context 객체를 첫 인자로 넘긴다. 인자가 필요한 것은 화살표 함수로 감싼다. 기간 필터처럼 키가 바뀌는 화면은 `placeholderData: keepPreviousData`로 이전 화면을 유지한다.
+
+## [2026-12-01] 조회를 Server Component로 이전
+
+### 교훈 #8 — 조회는 서버 컴포넌트, 서버 액션은 쓰기 전용
+- **원인**: 대시보드 컴포넌트 6개가 클라이언트에서 서버 액션 7개로 조회했다. 서버 액션은 클라이언트에서 하나씩 순서대로 실행되고, JS 로드 후에야 요청이 시작돼 첫 진입이 느렸다. GA4 호출(`getTrafficSources`)은 캐시도 없었다.
+- **적용**: 새 페이지/이전 대상은 `page.tsx`(서버)에서 `src/lib/queries/*`로 조회하고 카드별 `<Suspense>`로 감싼다. 컴포넌트는 `data?` prop이 없으면 기존 스켈레톤을 그리게 해서 fallback으로 재사용한다(디자인 변경 없음). DB만 읽는 페이지는 `export const dynamic = 'force-dynamic'`을 붙여 빌드 시 정적 생성을 막는다. Prisma `Decimal`은 클라이언트 props로 못 넘기니 `String()`으로 변환한다. 외부 API(GA4, Search Console)는 항상 `unstable_cache`로 감싼다.
+- **교훈 #7과의 관계**: 아직 이전하지 않은 클라이언트 페이지는 #7(useQuery)을 따른다. 이전이 끝나면 #7은 상호작용이 많은 화면에만 적용한다.
