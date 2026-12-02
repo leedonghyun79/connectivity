@@ -61,3 +61,10 @@
 - **원인**: 대시보드 컴포넌트 6개가 클라이언트에서 서버 액션 7개로 조회했다. 서버 액션은 클라이언트에서 하나씩 순서대로 실행되고, JS 로드 후에야 요청이 시작돼 첫 진입이 느렸다. GA4 호출(`getTrafficSources`)은 캐시도 없었다.
 - **적용**: 새 페이지/이전 대상은 `page.tsx`(서버)에서 `src/lib/queries/*`로 조회하고 카드별 `<Suspense>`로 감싼다. 컴포넌트는 `data?` prop이 없으면 기존 스켈레톤을 그리게 해서 fallback으로 재사용한다(디자인 변경 없음). DB만 읽는 페이지는 `export const dynamic = 'force-dynamic'`을 붙여 빌드 시 정적 생성을 막는다. Prisma `Decimal`은 클라이언트 props로 못 넘기니 `String()`으로 변환한다. 외부 API(GA4, Search Console)는 항상 `unstable_cache`로 감싼다.
 - **교훈 #7과의 관계**: 아직 이전하지 않은 클라이언트 페이지는 #7(useQuery)을 따른다. 이전이 끝나면 #7은 상호작용이 많은 화면에만 적용한다.
+
+## [2026-12-02] 문서 정리 + 슬라이스 C
+
+### 교훈 #9 — 파일 이동·덮어쓰기는 한 명령에 이어 붙이지 않는다
+- **원인**: `git mv`(active → completed)와 내용 치환(`Set-Content`)을 `;`로 이어 실행했다. completed에 같은 이름 파일이 이미 있어 `git mv`는 실패했는데, 뒤 명령은 그대로 실행되어 기존 completed 문서를 덮어썼다(git에서 복구). 같은 날 `git add -N` 상태에서 `git stash`가 실패해 "HEAD 기준" 테스트가 실제로는 현재 코드로 돌았다.
+- **적용**: 이동/덮어쓰기 전에 대상 경로 존재 여부를 먼저 확인하고, 앞 명령이 실패하면 멈추게(`if ($?)`, `&&`) 나눈다. 기준선 비교가 필요하면 stash 대신 `git worktree`로 HEAD를 따로 체크아웃한다.
+- **참고**: `docs/exec-plans/`는 active와 completed에 같은 계획이 중복으로 남아 있을 수 있다. 옮기기 전에 completed를 먼저 확인한다.

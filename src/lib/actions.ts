@@ -162,45 +162,6 @@ export async function getCustomers() {
   }
 }
 
-// 고객 단일 조회 (상세 페이지용 - 연관 데이터 포함)
-export async function getCustomerById(id: string) {
-  try {
-    const customer = await prisma.customer.findUnique({
-      where: { id },
-      include: {
-        projects: { orderBy: { createdAt: 'desc' } },
-        estimates: {
-          orderBy: { createdAt: 'desc' },
-          include: { items: true },
-        },
-        transactions: { orderBy: { date: 'desc' } },
-        inquiries: { orderBy: { createdAt: 'desc' } },
-      },
-    });
-    if (!customer) return null;
-    return {
-      ...customer,
-      estimates: customer.estimates.map(est => ({
-        ...est,
-        amount: est.amount?.toString() || '0',
-        items: est.items.map(item => ({
-          ...item,
-          unitPrice: item.unitPrice.toString(),
-          supplyValue: item.supplyValue.toString(),
-          vat: item.vat.toString(),
-        })),
-      })),
-      transactions: customer.transactions.map(tx => ({
-        ...tx,
-        amount: tx.amount.toString(),
-      })),
-    };
-  } catch (error) {
-    console.error('Failed to fetch customer by id:', error);
-    return null;
-  }
-}
-
 /**
  * 견적서 관련 액션
  */
@@ -480,92 +441,6 @@ export async function deleteInquiry(id: string) {
   }
 }
 
-/**
- * 통계 관련 액션
- */
-
-// 매출 통계 데이터 조회 (매출 분석 페이지용)
-export async function getSalesStats() {
-  try {
-    const [transactions, allTransactions] = await Promise.all([
-      prisma.transaction.findMany({
-        where: { status: 'completed' },
-        orderBy: { date: 'asc' },
-      }),
-      prisma.transaction.findMany()
-    ]);
-
-    // 1. 총 매출 및 건수 계산
-    const totalRevenue = transactions.reduce((acc, tx) => acc + Number(tx.amount), 0);
-    const completedCount = transactions.length;
-    const pendingCount = allTransactions.filter(tx => tx.status === 'pending').length;
-
-    // 2. 월별 매출 집계 (최근 6개월)
-    const monthlyMap: Record<string, number> = {};
-    transactions.forEach(tx => {
-      const date = new Date(tx.date);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      monthlyMap[key] = (monthlyMap[key] || 0) + Number(tx.amount);
-    });
-
-    const monthlySales = Object.entries(monthlyMap)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-6)
-      .map(([key, amount]) => ({
-        name: `${parseInt(key.split('-')[1])}월`,
-        amount,
-      }));
-
-    // 3. 서비스 비중 집계
-    const typeMap: Record<string, number> = {};
-    allTransactions.forEach(tx => {
-      const type = tx.serviceType || '기타';
-      typeMap[type] = (typeMap[type] || 0) + 1;
-    });
-
-    const serviceDistribution = Object.entries(typeMap).map(([name, value]) => ({
-      name,
-      value
-    })).sort((a, b) => b.value - a.value);
-
-    // 4. 일별 매출 집계 (최근 14일, 거래 없는 날은 0)
-    const dailyMap: Record<string, number> = {};
-    transactions.forEach(tx => {
-      const date = new Date(tx.date);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      dailyMap[key] = (dailyMap[key] || 0) + Number(tx.amount);
-    });
-
-    const dailySales = Array.from({ length: 14 }).map((_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (13 - i));
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      return {
-        name: `${d.getMonth() + 1}.${d.getDate()}`,
-        amount: dailyMap[key] || 0,
-      };
-    });
-
-    return {
-      totalRevenue,
-      completedCount,
-      pendingCount,
-      monthlySales,
-      dailySales,
-      serviceDistribution
-    };
-  } catch (error) {
-    console.error('Error fetching sales stats:', error);
-    return {
-      totalRevenue: 0,
-      completedCount: 0,
-      pendingCount: 0,
-      monthlySales: [],
-      serviceDistribution: []
-    };
-  }
-}
-
 // 관리자 프로필 업데이트 (이름, 아이디 등)
 export async function updateAdminProfile(currentUsername: string, data: { name?: string; username?: string }) {
   try {
@@ -677,22 +552,6 @@ export async function createLog(action: string, message: string, user?: string) 
 /**
  * 유틸리티 및 통계 데이터 조회
  */
-
-export async function getTransactions() {
-  try {
-    const transactions = await prisma.transaction.findMany({
-      orderBy: { date: 'desc' },
-      include: { customer: true },
-    });
-    return transactions.map(tx => ({
-      ...tx,
-      amount: tx.amount.toString(),
-    }));
-  } catch (error) {
-    console.error('Failed to fetch transactions:', error);
-    return [];
-  }
-}
 
 /**
  * 최근 `months`개월의 월별 합계 (KST 기준 월 구분).
@@ -978,36 +837,6 @@ export async function getCustomerStats() {
 }
 
 /**
- * 대시보드: 월별 매출 집계 (최근 6개월)
- */
-export async function getMonthlySalesStats() {
-  try {
-    const transactions = await prisma.transaction.findMany({
-      where: { status: 'completed' },
-      orderBy: { date: 'asc' },
-    });
-
-    const monthlyMap: Record<string, number> = {};
-    transactions.forEach(tx => {
-      const date = new Date(tx.date);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      monthlyMap[key] = (monthlyMap[key] || 0) + Number(tx.amount);
-    });
-
-    return Object.entries(monthlyMap)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-6)
-      .map(([key, amount]) => ({
-        name: `${parseInt(key.split('-')[1])}월`,
-        amount,
-      }));
-  } catch (error) {
-    console.error('Error fetching monthly sales:', error);
-    return [];
-  }
-}
-
-/**
  * 설정: 시스템 상태 조회
  */
 export async function getSystemStats() {
@@ -1029,55 +858,6 @@ export async function getSystemStats() {
   } catch (error) {
     console.error('Failed to get system stats:', error);
     return { dbSizeMB: 0, totalRecords: 0 };
-  }
-}/**
- * 설정: 특정 날짜의 시스템 로그 조회
- */
-export async function getLogsByDate(dateStr: string) {
-  try {
-    // 입력받은 YYYY-MM-DD를 한국 시간 기준의 시작/종료 시간으로 변환
-    const start = new Date(`${dateStr}T00:00:00+09:00`);
-    const end = new Date(`${dateStr}T23:59:59.999+09:00`);
-
-    return await prisma.systemLog.findMany({
-      where: {
-        createdAt: {
-          gte: start,
-          lte: end
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-  } catch (error) {
-    console.error('Failed to get logs by date:', error);
-    return [];
-  }
-}
-
-/**
- * 설정: 특정 날짜의 비즈니스 통계 조회
- */
-export async function getStatsByDate(dateStr: string) {
-  try {
-    const start = new Date(`${dateStr}T00:00:00+09:00`);
-    const end = new Date(`${dateStr}T23:59:59.999+09:00`);
-
-    const [newCustomers, closedProjects, newInquiries, newTransactions] = await Promise.all([
-      prisma.customer.count({ where: { createdAt: { gte: start, lte: end } } }),
-      prisma.project.count({ where: { status: 'COMPLETED', updatedAt: { gte: start, lte: end } } }),
-      prisma.inquiry.count({ where: { createdAt: { gte: start, lte: end } } }),
-      prisma.transaction.count({ where: { date: { gte: start, lte: end }, status: 'completed' } }),
-    ]);
-
-    return {
-      newCustomers,
-      closedProjects,
-      newInquiries,
-      newTransactions
-    };
-  } catch (error) {
-    console.error('Error fetching stats by date:', error);
-    return { newCustomers: 0, closedProjects: 0, newInquiries: 0, newTransactions: 0 };
   }
 }
 

@@ -24,7 +24,7 @@ async function CardSection() { return <Card data={await getX()} />; }
 ## Acceptance Criteria(수용 기준)
 - [x] 슬라이스 A — 대시보드(`/`): 서버 컴포넌트 + 카드 6개 각각 Suspense. 대시보드 전용 조회는 `src/lib/queries/dashboard.ts`로 이동.
 - [x] 슬라이스 B — `inquiries`, `estimates` (목록 + 통계 + 모달 쓰기 → `router.refresh()`)
-- [ ] 슬라이스 C — `customers`(목록/상세), `sales`, `logs`
+- [x] 슬라이스 C — `customers`(목록/상세), `sales`, `logs`
 - [ ] 슬라이스 D — `columns`, `portfolios`, `settings`
 - [ ] 슬라이스 E — `visitors/*` (기간 필터: searchParams 기반으로 전환 검토)
 - [ ] 모든 슬라이스에서 Tailwind className 변경 0줄 (`git diff -U0 main | grep className`)
@@ -61,6 +61,24 @@ async function CardSection() { return <Card data={await getX()} />; }
 - 수정: React Query 키 `['pending-inquiries']` 하나를 공유. 이동 시 `refetch({ cancelRefetch: false })`로 진행 중인 요청에 합류 → 1번만 실행. 30초 폴링은 `refetchInterval`(탭이 백그라운드면 정지, 기존 visibility 체크와 동일).
 - 문의 답변·상태 변경·삭제 후 배지도 바로 갱신 (`invalidateQueries(['pending-inquiries'])`).
 - 검증: `tsc`/`eslint` exit 0, `next build` 통과. 반환값 형태(`count`, `recent`, `isLoaded`, `refresh`)는 그대로라 Header·Sidebar 코드는 변경 없음.
+
+## 슬라이스 C 계획 (2026-12-02)
+- 페이지: `customers/page/[page]`(목록), `customers/[id]`(상세), `sales`, `logs` — 슬라이스 B와 같은 `git mv page.tsx → XxxView.tsx` + 서버 `page.tsx`.
+- 조회 이동:
+  - `queries/customers.ts`: `getCustomerById` 이동. `getCustomers`는 `EstimateModal`·`TransactionModal`이 클라이언트에서 호출하므로 `actions.ts`에 두고 re-export.
+  - `queries/sales.ts`: `getTransactions`, `getSalesStats`, `getMonthlySalesStats` 이동 (sales 외 사용처 없음).
+  - `queries/logs.ts`: `getLogsByDate` 이동. `getStatsByDate`는 logs 화면에서 조회만 하고 렌더하지 않음 → 삭제.
+- 쓰기 후 갱신: `invalidateQueries` → `router.refresh()`.
+- logs 날짜 이동: `?date=` searchParams를 서버에서 읽는다. `router.push`를 `useTransition`으로 감싸 이동 중에는 기존처럼 표 영역만 스켈레톤.
+- 상세 페이지에서 고객이 없을 때: 기존대로 토스트 + 목록으로 이동 (View의 effect 유지).
+
+## 슬라이스 C 결과 (2026-12-02)
+- 계획대로 4개 페이지 이전. `actions.ts`에서 `getCustomerById`/`getTransactions`/`getSalesStats`/`getMonthlySalesStats`/`getLogsByDate` 이동, `getStatsByDate` 삭제(사용처 없음).
+- `getSalesStats` 실패 시 반환값에 빠져 있던 `dailySales: []` 추가 (타입 일관성).
+- logs `?date=`는 서버에서 `YYYY-MM-DD` 형식 검증, 틀리면 KST 오늘.
+- 검증: `tsc` exit 0, `eslint`(customers/sales/logs/lib) exit 0, `next build` 통과(`/customers/[id]`, `/customers/page/[page]`, `/logs`, `/sales` ƒ Dynamic), `jest` 4 suite / 7 test 실패 — 기존 실패와 동일(prisma mock에 `column.findFirst`·`estimate.findUnique` 없음, 이번 변경과 무관), className 변경 0줄.
+- 미검증: 로그인 상태에서 고객 등록·수정·삭제 / 거래 등록 후 목록 갱신, logs 날짜 이동 시 표 스켈레톤 표시와 브라우저 뒤로가기.
+- 남은 이슈(범위 밖): 고객 목록 URL `/customers/page/[page]`의 page 값을 화면이 쓰지 않음(교훈 #3, 클라이언트 페이지 상태만 사용).
 
 ## 롤백
 슬라이스 단위 커밋을 revert한다.
